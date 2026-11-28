@@ -22,6 +22,7 @@ import {
     enableTabsExperiment,
     findBrowserTabs,
     getView,
+    installUBlockOrigin,
     keepBrowserTab,
     openBrowserTab,
     settings,
@@ -292,6 +293,7 @@ export default definePlugin({
 
     start() {
         startSync();
+        installUBlockOrigin();
 
         SettingsPlugin.customEntries.push({
             key: "vc_in_app_browser_extensions",

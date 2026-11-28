@@ -2193,10 +2193,31 @@ function crxToZip(buffer: Buffer) {
 export async function installExtension(_: IpcMainInvokeEvent, extensionId: string) {
     if (!/^[a-p]{32}$/.test(extensionId)) return { ok: false, error: "That doesn't look like an extension id." };
 
-    const url = "https://clients2.google.com/service/update2/crx?response=redirect"
+    return installCrx(extensionId, "https://clients2.google.com/service/update2/crx?response=redirect"
         + `&prodversion=${process.versions.chrome}&acceptformat=crx2,crx3`
-        + `&x=id%3D${extensionId}%26uc`;
+        + `&x=id%3D${extensionId}%26uc`);
+}
 
+const UBLOCK_ORIGIN_ID = "cjpalhdlnbpafiamejdnhcphjbkeiagm";
+
+export async function installUBlockOrigin(_: IpcMainInvokeEvent): Promise<{ ok: boolean; name?: string; error?: string; }> {
+    if (existsSync(join(EXTENSIONS_DIR, UBLOCK_ORIGIN_ID))) return { ok: true };
+
+    try {
+        const response = await session.fromPartition(INSTALLER_PARTITION).fetch("https://api.github.com/repos/gorhill/uBlock/releases/latest");
+        if (!response.ok) return { ok: false, error: `GitHub returned ${response.status}.` };
+
+        const release: { assets?: { name: string; browser_download_url: string; }[]; } = await response.json();
+        const asset = release.assets?.find(a => a.name.endsWith(".chromium.crx"));
+        if (!asset) return { ok: false, error: "The latest release has no Chromium build." };
+
+        return await installCrx(UBLOCK_ORIGIN_ID, asset.browser_download_url);
+    } catch (error) {
+        return { ok: false, error: String(error).slice(0, 200) };
+    }
+}
+
+async function installCrx(extensionId: string, url: string) {
     try {
         const response = await session.fromPartition(INSTALLER_PARTITION).fetch(url);
         const browsing = session.fromPartition(PARTITION);

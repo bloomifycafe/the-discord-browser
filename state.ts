@@ -90,6 +90,11 @@ export const settings = definePluginSettings({
         description: "Expose browser tab audio to the system media controls and media keys. Needs a restart.",
         default: true
     },
+    autoInstallUBlockOrigin: {
+        type: OptionType.BOOLEAN,
+        description: "Install the uBlock Origin ad blocker for browser tabs when the plugin starts, if it isn't installed yet.",
+        default: true
+    },
     freezeBackgroundTabs: {
         type: OptionType.BOOLEAN,
         description: "Pause background browser tabs to save CPU. Tabs playing audio keep running.",
@@ -669,6 +674,14 @@ export function enableTabsExperiment() {
         type: "CHANNEL_TABS_SET_ENABLED",
         enabled: true
     });
+}
+
+export async function installUBlockOrigin() {
+    if (!settings.store.autoInstallUBlockOrigin) return;
+
+    const result = await Native.installUBlockOrigin();
+    if (!result.ok) showToast({ text: `Could not install uBlock Origin. ${result.error}`, variant: "critical" });
+    else if (result.name) showToast({ text: `Installed ${result.name} for browser tabs.`, variant: "success" });
 }
 
 export function startSync() {
