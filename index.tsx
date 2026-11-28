@@ -11,11 +11,11 @@ import SettingsPlugin from "@plugins/_core/settings";
 import { classNameFactory } from "@utils/css";
 import { parseUrl, removeFromArray } from "@utils/misc";
 import definePlugin from "@utils/types";
-import { findComponentByCodeLazy } from "@webpack";
+import { findComponentByCodeLazy, findStoreLazy } from "@webpack";
 import { ContextMenuApi, FluxDispatcher, Menu } from "@webpack/common";
 import type { ComponentProps, MouseEvent } from "react";
 
-import { BrowserFrame } from "./BrowserPage";
+import { BrowserFrame, normalize } from "./BrowserPage";
 import { ExtensionsPage } from "./ExtensionsPage";
 import {
     browserIdOf,
@@ -62,14 +62,16 @@ function PageHost({ children, ...rest }: ComponentProps<"div">) {
 
 const QuickSwitcherRow = findComponentByCodeLazy("navigationRecord:", ".PLAYGROUND:");
 
+const QuickSwitcherStore: { isTabPicker(): boolean; } = findStoreLazy("QuickSwitcherStore");
+
 const TAB_RESULT = "vc-iab-tab";
+const OPEN_RESULT = "vc-iab-open";
 
 type BrowserTab = ReturnType<typeof findBrowserTabs>[number];
 
-interface TabResult {
-    type: string;
-    record: BrowserTab;
-}
+type TabResult =
+    | { type: typeof TAB_RESULT; record: BrowserTab; }
+    | { type: typeof OPEN_RESULT; record: { id: string; query: string; }; };
 
 interface TabResultRowProps {
     tab: BrowserTab;
@@ -96,6 +98,23 @@ const TabResultRow = ErrorBoundary.wrap(({ tab, rowProps }: TabResultRowProps) =
         {parseUrl(tab.url)?.hostname}
     </QuickSwitcherRow>
 ), { noop: true });
+
+const OpenResultRow = ErrorBoundary.wrap(({ query, rowProps }: { query: string; rowProps: Record<string, unknown>; }) => (
+    <QuickSwitcherRow
+        {...rowProps}
+        navigationRecord={{
+            type: "PLAYGROUND",
+            label: query ? `Open "${query}" in Browser` : "Open Browser",
+            IconComponent: () => <WebsiteIcon width={16} height={16} />
+        }}
+        onClick={() => openFromSwitcher(query)}
+    />
+), { noop: true });
+
+function openFromSwitcher(query: string) {
+    FluxDispatcher.dispatch({ type: "QUICKSWITCHER_HIDE" });
+    openBrowserTab(normalize(query));
+}
 
 export default definePlugin({
     name: "InAppBrowser",
@@ -174,7 +193,7 @@ export default definePlugin({
             replacement: [
                 {
                     match: /(?<=renderRow=\i=>\{let\{row:(\i)\}=\i,(\i)=this\.props\.results\[\i\],\{selectedIndex:(\i)\}=this\.props.{0,120}?;)(?=switch\(\i\.type\))/,
-                    replace: `if($2.type==="${TAB_RESULT}")return $self.renderTabRow($2,{id:this.getRowId($1),focused:$1===$3,onMouseEnter:()=>this.focusResult($2),onFocus:this.focusNode});`
+                    replace: `if($2.type==="${TAB_RESULT}"||$2.type==="${OPEN_RESULT}")return $self.renderTabRow($2,{id:this.getRowId($1),focused:$1===$3,onMouseEnter:()=>this.focusResult($2),onFocus:this.focusNode});`
                 },
                 {
                     match: /(?<=onPick:\((\i),\i\)=>\{)/,
@@ -249,23 +268,30 @@ export default definePlugin({
         if (mode != null) return results;
 
         const tabs = findBrowserTabs(query);
-        if (tabs.length === 0) return results;
+        const open = QuickSwitcherStore.isTabPicker() ? [{ type: OPEN_RESULT, record: { id: OPEN_RESULT, query }, score: 0 }] : [];
+        if (tabs.length === 0 && open.length === 0) return results;
 
-        return [
-            ...results,
+        const tabResults = tabs.length === 0 ? [] : [
             { type: "HEADER", record: { id: "vc-iab-tabs", text: "Browser tabs" }, score: 0 },
             ...tabs.map(tab => ({ type: TAB_RESULT, record: tab, score: 0 }))
         ];
+
+        return query && !/^\S+\.\S{2,}/.test(query)
+            ? [...results, ...tabResults, ...open]
+            : [...open, ...results, ...tabResults];
     },
 
     renderTabRow(result: TabResult, rowProps: Record<string, unknown>) {
+        if (result.type === OPEN_RESULT) return <OpenResultRow key={OPEN_RESULT} query={result.record.query} rowProps={rowProps} />;
+
         return <TabResultRow key={`${TAB_RESULT}-${result.record.id}`} tab={result.record} rowProps={rowProps} />;
     },
 
     selectTabResult(result: TabResult) {
-        if (result.type !== TAB_RESULT) return false;
+        if (result.type === OPEN_RESULT) openFromSwitcher(result.record.query);
+        else if (result.type === TAB_RESULT) selectTab(result.record);
+        else return false;
 
-        selectTab(result.record);
         return true;
     },
 

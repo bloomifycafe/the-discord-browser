@@ -434,7 +434,7 @@ function BrowserChrome({ id }: { id: string; }) {
     );
 }
 
-function normalize(input: string) {
+export function normalize(input: string) {
     const text = input.trim();
     if (!text) return settings.store.homepage;
 
