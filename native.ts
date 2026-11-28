@@ -2211,7 +2211,9 @@ export async function installUBlockOrigin(_: IpcMainInvokeEvent): Promise<{ ok: 
         const asset = release.assets?.find(a => a.name.endsWith(".chromium.crx"));
         if (!asset) return { ok: false, error: "The latest release has no Chromium build." };
 
-        return await installCrx(UBLOCK_ORIGIN_ID, asset.browser_download_url);
+        const result = await installCrx(UBLOCK_ORIGIN_ID, asset.browser_download_url);
+        if (result.ok) setUserScriptsAllowed(_, UBLOCK_ORIGIN_ID, true);
+        return result;
     } catch (error) {
         return { ok: false, error: String(error).slice(0, 200) };
     }
