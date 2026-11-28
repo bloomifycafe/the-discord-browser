@@ -6,7 +6,7 @@
 
 import { definePluginSettings } from "@api/Settings";
 import { OptionType, PluginNative } from "@utils/types";
-import { findStoreLazy } from "@webpack";
+import { findLazy, findStoreLazy } from "@webpack";
 import { FluxDispatcher, React, showToast, useStateFromStores } from "@webpack/common";
 
 export const PARTITION = "persist:vc-in-app-browser";
@@ -30,8 +30,8 @@ interface Tab extends TabEntry {
 }
 
 interface ChannelTabsStoreShape {
-    isEnabled(): boolean;
-    isUserOptedIn(): boolean;
+    isEnabled?(): boolean;
+    isUserOptedIn?(): boolean;
     getTabs(): Tab[];
     getActiveTab(): Tab | null;
     addChangeListener(listener: () => void): void;
@@ -39,6 +39,23 @@ interface ChannelTabsStoreShape {
 }
 
 const ChannelTabsStore: ChannelTabsStoreShape = findStoreLazy("ChannelTabsStore");
+
+interface ApexExperiment {
+    definition: { name: string; };
+    getConfig(context: { location: string; }, options?: { autoTrackExposure?: boolean; }): { enabled?: boolean; } | null;
+}
+
+const TabsExperiment: ApexExperiment = findLazy(m => m?.definition?.name === TABS_EXPERIMENT && typeof m.getConfig === "function");
+
+function tabsEnabled() {
+    if (typeof ChannelTabsStore.isEnabled === "function") return ChannelTabsStore.isEnabled();
+
+    try {
+        return TabsExperiment.getConfig({ location: "vc-in-app-browser" }, { autoTrackExposure: false })?.enabled === true;
+    } catch {
+        return false;
+    }
+}
 
 const Native = VencordNative.pluginHelpers.InAppBrowser as PluginNative<typeof import("./native")>;
 
@@ -474,7 +491,7 @@ export function browserIdOf(tab: TabEntry | null | undefined) {
 }
 
 function tabsUsable() {
-    return ChannelTabsStore.isUserOptedIn() && ChannelTabsStore.getTabs().length > 0;
+    return (ChannelTabsStore.isUserOptedIn?.() ?? tabsEnabled()) && ChannelTabsStore.getTabs().length > 0;
 }
 
 function collectIds() {
@@ -640,7 +657,7 @@ function trackRestore() {
 }
 
 export function enableTabsExperiment() {
-    if (!settings.store.enableTabs || ChannelTabsStore.isEnabled()) return;
+    if (!settings.store.enableTabs || tabsEnabled()) return;
 
     FluxDispatcher.dispatch({
         type: "APEX_EXPERIMENT_OVERRIDE_CREATE",
