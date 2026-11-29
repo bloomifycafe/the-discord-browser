@@ -164,8 +164,8 @@ export default definePlugin({
             find: "PlusLargeIcon,onClick:",
             replacement: [
                 {
-                    match: /(?<=icon:\i\.PlusLargeIcon,onClick:)\(\)=>\(0,\i\.\i\)\("new_tab_button"\)/,
-                    replace: "vcIabEvent=>$self.openNewTabMenu(vcIabEvent,$&)"
+                    match: /function (\i)\(\)\{(\(0,\i\.\i\)\("new_tab_button"\))\}/,
+                    replace: "function $1(vcIabEvent){$self.openNewTabMenu(vcIabEvent,()=>$2)}"
                 },
                 {
                     match: /(?<=let )(?=\i="route"===(\i)\.kind\?)/,
@@ -246,9 +246,14 @@ export default definePlugin({
         return <img className={cl("favicon")} src={favicon} alt="" aria-hidden />;
     },
 
-    openNewTabMenu(event: MouseEvent, createDiscordTab: () => void) {
+    openNewTabMenu(event: MouseEvent | undefined, createDiscordTab: () => void) {
         if (settings.store.newTabOpensBrowser) {
             openBrowserTab();
+            return;
+        }
+
+        if (!event) {
+            createDiscordTab();
             return;
         }
 
